@@ -9,7 +9,6 @@ import logging
 import math
 import re
 from pathlib import Path
-from typing import List
 
 import click
 import exiftool  # type: ignore
@@ -19,14 +18,9 @@ import pyproj
 import shapely
 from shapely.geometry import Point
 
-from oca_utils.constantes import COMMUNE_PAT
-from oca_utils.constantes import MEDIA_PAT
-from oca_utils.constantes import NON_FAUNE
+from oca_utils.constantes import COMMUNE_PAT, MEDIA_PAT, NON_FAUNE
 from oca_utils.sp_sensible import sp_sensibles
-from oca_utils.utilitaires import details
-from oca_utils.utilitaires import noms
-from oca_utils.utilitaires import qte
-
+from oca_utils.utilitaires import details, noms, qte
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(
@@ -34,7 +28,7 @@ logging.basicConfig(
 )
 
 
-def _commune(tags: List[str]) -> str:
+def _commune(tags: list[str]) -> str:
     """Extraction du nom de commune."""
     com = "Inconnu"
     for t in tags:
@@ -47,7 +41,7 @@ def _commune(tags: List[str]) -> str:
     return com
 
 
-def _dégrader(x: float, y: float, grain: str) -> tuple[List[float], List[float]]:
+def _dégrader(x: float, y: float, grain: str) -> tuple[list[float], list[float]]:
     """Dégradation des coordonnées géographiques."""
     logger.debug(f"Avant dégradation de {x}, {y} en {grain}")
     if grain == "M1":
@@ -209,7 +203,7 @@ def exporter(  # noqa: max-complexity=13
                                 if s in d:
                                     de = d[s]
                             com = _commune(tags)
-                            coord = shapely.transform(  # type: ignore
+                            coord = shapely.transform(
                                 Point(latitude, longitude),
                                 to_l93.transform,  # type: ignore
                                 interleaved=False,
@@ -219,7 +213,7 @@ def exporter(  # noqa: max-complexity=13
                                 # Espèce sensible
                                 grain = sp_sensibles[s]["Grain"]
                                 logger.info(f"Espèce sensible {s} dégradée à {grain}")
-                                coord = shapely.transform(  # type: ignore
+                                coord = shapely.transform(
                                     coord,
                                     lambda x, y, grain=grain: _dégrader(x, y, grain),  # type: ignore
                                     interleaved=False,
