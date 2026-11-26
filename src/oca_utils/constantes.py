@@ -9,6 +9,7 @@ NON_FAUNE = {
     "Chasseur",
     "Cueilleur",
     "Cycliste",
+    "Humain",
     # "Moto",
     "Pêcheur",
     # "Quad",
