@@ -18,13 +18,8 @@ import exiftool  # type: ignore
 import yaml
 from unidecode import unidecode
 
-from .constantes import DEPT_PAT
-from .constantes import MEDIA_PAT
-from .constantes import NON_FAUNE
-from .utilitaires import corrige
-from .utilitaires import details
-from .utilitaires import noms
-from .utilitaires import qte
+from .constantes import CORRECT_PAT, DEPT_PAT, MEDIA_PAT, NON_FAUNE
+from .utilitaires import corrige, details, noms, qte
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(
@@ -132,131 +127,142 @@ def copier(  # noqa: max-complexity=13
         fichiers = rep_origine.glob("**")
         for f in fichiers:
             if re.match(MEDIA_PAT, f.suffix):
-                date_prise = f.name.split("_")[1]
-                tags = []
-                if full or date_prise > dernier:
-                    logger.debug(f"Copie/renommage de {f.name}, daté {date_prise}")
-                    # Recherche des tags de classification
-                    for d in et.get_tags(f, tags=["TagsList"]):
-                        if "XMP:TagsList" in d:
-                            tags = d["XMP:TagsList"]
-                            break
+                if not re.match(CORRECT_PAT, f.name):
+                    logger.warning(f"Nom de fichier incorrect : {f.name}")
+                    continue
+                else:
+                    date_prise = f.name.split("_")[1]
+                    tags = []
+                    if full or date_prise > dernier:
+                        logger.debug(f"Copie/renommage de {f.name}, daté {date_prise}")
+                        # Recherche des tags de classification
+                        for d in et.get_tags(f, tags=["TagsList"]):
+                            if "XMP:TagsList" in d:
+                                tags = d["XMP:TagsList"]
+                                break
 
-                    # print(tags)
-                    # Vérification des tags
-                    sp = noms(tags)
-                    if len(sp) == 0:
-                        logger.warning(f"Pas d'espèce définie dans {f.name}")
-                    nb = qte(tags)
-                    det = details(tags)
-                    logger.debug(f"tags : {sp}/{nb}/{det}")
+                        # print(tags)
+                        # Vérification des tags
+                        sp = noms(tags)
+                        if len(sp) == 0:
+                            logger.warning(f"Pas d'espèce définie dans {f.name}")
+                        nb = qte(tags)
+                        det = details(tags)
+                        logger.debug(f"tags : {sp}/{nb}/{det}")
 
-                    # Création du préfixe IMG_nnnn
-                    racine = f"IMG_{seq:04}"
-                    seq += 1
-                    # Parcours des espèces pour copier vers autant de fichiers
-                    sph = len(set(sp) & NON_FAUNE)
-                    with tempfile.NamedTemporaryFile(suffix=f.suffix) as fp:
-                        if sph > 0:
-                            # Présence humaine possible => deface
-                            logger.info(f"Deface de {f} vers {fp.name}")
-                            if not dry_run:
-                                subprocess.run(  # noqa: S603
-                                    [
-                                        "/home/daniel/.local/bin/poetry",
-                                        "run",
-                                        "deface",
-                                        "--keep-metadata",
-                                        "--ffmpeg-config",
-                                        '{"macro_block_size": 8}',
-                                        "--execution-provider",
-                                        "CUDAExecutionProvider",
-                                        "--output",
-                                        f"{fp.name}",
-                                        f"{f}",
-                                    ]
-                                )
-                            fi = Path(fp.name)
-                        else:
-                            # Pas d'humain visible
-                            fi = f
-                        for s in sp:
-                            qt = 1
-                            for n in nb:
-                                if s in n:
-                                    qt = int(n[s])
-                                else:
-                                    qt = max(1, qt)
-                            de = ""
-                            for d in det:
-                                if s in d:
-                                    de = d[s]
-                            if len(de) == 0:
-                                # Pas de détails
-                                dest = (
-                                    racine + "_" + corrige(s) + "_" + str(qt) + f.suffix
-                                )
+                        # Création du préfixe IMG_nnnn
+                        racine = f"IMG_{seq:04}"
+                        seq += 1
+                        # Parcours des espèces pour copier vers autant de fichiers
+                        sph = len(set(sp) & NON_FAUNE)
+                        with tempfile.NamedTemporaryFile(suffix=f.suffix) as fp:
+                            if sph > 0:
+                                # Présence humaine possible => deface
+                                logger.info(f"Deface de {f} vers {fp.name}")
+                                if not dry_run:
+                                    subprocess.run(  # noqa: S603
+                                        [
+                                            "/home/daniel/.local/bin/poetry",
+                                            "run",
+                                            "deface",
+                                            "--keep-metadata",
+                                            "--ffmpeg-config",
+                                            '{"macro_block_size": 8}',
+                                            "--execution-provider",
+                                            "CUDAExecutionProvider",
+                                            "--output",
+                                            f"{fp.name}",
+                                            f"{f}",
+                                        ]
+                                    )
+                                fi = Path(fp.name)
                             else:
-                                # Avec détails
-                                dest = (
-                                    racine
-                                    + "_"
-                                    + corrige(s)
-                                    + "_"
-                                    + str(qt)
-                                    + "_"
-                                    + de
-                                    + f.suffix
+                                # Pas d'humain visible
+                                fi = f
+                            for s in sp:
+                                qt = 1
+                                for n in nb:
+                                    if s in n:
+                                        qt = int(n[s])
+                                    else:
+                                        qt = max(1, qt)
+                                de = ""
+                                for d in det:
+                                    if s in d:
+                                        de = d[s]
+                                if len(de) == 0:
+                                    # Pas de détails
+                                    dest = (
+                                        racine
+                                        + "_"
+                                        + corrige(s)
+                                        + "_"
+                                        + str(qt)
+                                        + f.suffix
+                                    )
+                                else:
+                                    # Avec détails
+                                    dest = (
+                                        racine
+                                        + "_"
+                                        + corrige(s)
+                                        + "_"
+                                        + str(qt)
+                                        + "_"
+                                        + de
+                                        + f.suffix
+                                    )
+                                dest = unidecode(dest)
+
+                                # Recherche du sous-répertoire
+                                ssrep = ""
+                                for dt in relevés:
+                                    ssrep = dt
+                                    if date_prise <= dt:
+                                        break
+                                logger.info(
+                                    f"Photo/Vidéo {fi.name}, à copier vers : {ssrep}/{dest}"
                                 )
-                            dest = unidecode(dest)
 
-                            # Recherche du sous-répertoire
-                            ssrep = ""
-                            for dt in relevés:
-                                ssrep = dt
-                                if date_prise <= dt:
-                                    break
-                            logger.info(
-                                f"Photo/Vidéo {fi.name}, à copier vers : {ssrep}/{dest}"
-                            )
+                                # Copie des fichiers
+                                if not dry_run:
+                                    g = Path(
+                                        rep_destination / rep_racine / ssrep / dest
+                                    )
+                                    shutil.copy2(fi, g)
+                                    # Retour à la date originelle
+                                    mtime = f.stat().st_mtime
+                                    os.utime(g, (mtime, mtime))
 
-                            # Copie des fichiers
-                            if not dry_run:
-                                g = Path(rep_destination / rep_racine / ssrep / dest)
-                                shutil.copy2(fi, g)
-                                # Retour à la date originelle
-                                mtime = f.stat().st_mtime
-                                os.utime(g, (mtime, mtime))
-
-                                # Copie des tags EXIF vers le nouveau fichier
-                                fx = Path(str(f) + ".xmp")
-                                gx = Path(str(g) + ".xmp")
-                                if fx.exists():
-                                    et.execute(
-                                        "-Tagsfromfile",
-                                        str(fx),
-                                        "-IPTC:All",
-                                        "-XMP:All",
-                                        str(gx),
-                                    )
-                                    os.utime(gx, (mtime, mtime))
-                                    gx.with_suffix(".xmp_original").unlink(
-                                        missing_ok=True
-                                    )
-                                fx = Path(str(f))
-                                gx = Path(str(g))
-                                if fx.exists():
-                                    et.execute(
-                                        "-Tagsfromfile",
-                                        str(fx),
-                                        "-IPTC:All",
-                                        "-XMP:All",
-                                        str(gx),
-                                    )
-                                    os.utime(gx, (mtime, mtime))
-                                    gx.with_suffix(".jpg_original").unlink(
-                                        missing_ok=True
-                                    )
-                                    gx.with_suffix(".mp4_original").unlink(
-                                        missing_ok=True
-                                    )
+                                    # Copie des tags EXIF vers le nouveau fichier
+                                    fx = Path(str(f) + ".xmp")
+                                    gx = Path(str(g) + ".xmp")
+                                    if fx.exists():
+                                        et.execute(
+                                            "-Tagsfromfile",
+                                            str(fx),
+                                            "-IPTC:All",
+                                            "-XMP:All",
+                                            str(gx),
+                                        )
+                                        os.utime(gx, (mtime, mtime))
+                                        gx.with_suffix(".xmp_original").unlink(
+                                            missing_ok=True
+                                        )
+                                    fx = Path(str(f))
+                                    gx = Path(str(g))
+                                    if fx.exists():
+                                        et.execute(
+                                            "-Tagsfromfile",
+                                            str(fx),
+                                            "-IPTC:All",
+                                            "-XMP:All",
+                                            str(gx),
+                                        )
+                                        os.utime(gx, (mtime, mtime))
+                                        gx.with_suffix(".jpg_original").unlink(
+                                            missing_ok=True
+                                        )
+                                        gx.with_suffix(".mp4_original").unlink(
+                                            missing_ok=True
+                                        )
